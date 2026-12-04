@@ -1,0 +1,47 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: statements
+
+resources:
+  - ../../base
+
+images:
+  - name: acrplatformprod.azurecr.io/statements/statements-api
+    newTag: 1.0.0
+
+replicas:
+  - name: statements-api
+    count: 3
+
+configMapGenerator:
+  - name: statements-api-config
+    behavior: merge
+    literals:
+      - SPRING_PROFILES_ACTIVE=prod
+      - DB_HOST=statements-pg-prod.private.postgres.database.azure.com
+      - AZURE_STORAGE_ACCOUNT_URL=https://ststatementsprodeus2.blob.core.windows.net
+
+patches:
+  - path: deployment-patch.yaml
+  - target:
+      kind: ServiceAccount
+      name: statements-api
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          azure.workload.identity/client-id: 44444444-4444-4444-4444-444444444444
+  - target:
+      kind: Ingress
+      name: statements-api
+    patch: |-
+      - op: add
+        path: /metadata/annotations/kubernetes.azure.com~1tls-cert-keyvault-uri
+        value: https://kv-platform-prod-eus2.vault.azure.net/certificates/statements-api-prod
+      - op: replace
+        path: /spec/rules/0/host
+        value: statements-api.prod.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: statements-api.prod.example.com
